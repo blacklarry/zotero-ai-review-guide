@@ -1,6 +1,6 @@
 # Zotero 本地检索 · Codex 公开适配包
 
-通过 `zotero-fulltext==0.5.1` 的五个只读 MCP 工具，让 Codex 浏览已收藏文献、检索元数据和索引文字、核对引用键并按需读取正文。MCP 是连接前提；中文 Skill 可选，用来指导工具选择和证据输出。服务要求 Zotero 8+、Python 3.11+。[上游项目](https://github.com/statzhero/zotero-fulltext)、[公开版本](https://pypi.org/project/zotero-fulltext/0.5.1/)
+通过 `zotero-fulltext==0.6.2` 的五个只读 MCP 工具，让 Codex 浏览已收藏文献、检索元数据和索引文字、核对引用键并按需读取正文。MCP 是连接前提；中文 Skill 可选，用来指导工具选择和证据输出。服务要求 Zotero 8+、Python 3.11+。[上游项目](https://github.com/statzhero/zotero-fulltext)、[公开版本](https://pypi.org/project/zotero-fulltext/0.6.2/)
 
 ## 下载与包内文件
 
@@ -20,7 +20,7 @@
 教程：https://blacklarry.github.io/zotero-ai-review-guide/downloads/codex-zotero/README.md
 安装包：https://blacklarry.github.io/zotero-ai-review-guide/downloads/codex-zotero/zotero-codex-kit.zip
 先确认这次任务的 MCP 服务在 Zotero 所在电脑及同一系统运行；远程机器、WSL、容器或云端的 127.0.0.1 不能直接代表我的本机 Zotero。
-检查 Zotero 是否运行、本地 API 是否开启，以及 uv/uvx 是否可用；缺少依赖时按教程准备。下载并解压接入包。
+检查 Zotero 是否运行、本地 API 是否开启，以及 uv/uvx 是否可用；缺少依赖时按教程准备。下载并解压接入包。检查接入包中的服务版本，确保使用 zotero-fulltext==0.6.2。
 定位当前 Codex 主机实际生效的 config.toml（默认 ~/.codex/config.toml，CODEX_HOME 或项目配置可能改变位置）。修改前备份，仅合并 mcp_servers.zotero 及其 env，保留其他配置。已有同名 MCP 先核查，内容一致时复用，冲突时报告后再处理；不要重复添加 TOML 表。
 如需中文阅读流程，可将包内 skills/zotero-local 安装到用户 ~/.agents/skills/；先检查已有同名技能，避免重复安装或覆盖。MCP 必需，技能可选。
 遇到权限确认、信任提示或需要我手动操作的步骤时，说明具体操作并等待我处理；不绕过审批，不更改安全策略。
@@ -60,7 +60,7 @@ uvx --version
 
 默认用户配置是 `~/.codex/config.toml`，同一 Codex 主机的桌面、CLI 和 IDE 客户端共享配置。`CODEX_HOME` 或项目级 `.codex/config.toml` 可能影响实际位置与生效范围，先检查当前环境。[官方 MCP 配置](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
 
-写入前备份已有 `config.toml`。仅合并 `mcp_servers.zotero` 和它的 `env`，保留其他设置与服务。同名服务已存在时先核查：一致则复用，冲突则说明区别后再决定；不要重复添加 TOML 表，也不要用下载片段替换整份用户配置。
+写入前备份已有 `config.toml`。如果已通过 uvx 配置同一服务，直接将 `args` 中的包名改为 `zotero-fulltext==0.6.2`，保留原有库设置。仅合并 `mcp_servers.zotero` 和它的 `env`，保留其他设置与服务。同名服务已存在时先核查：一致则复用，冲突则说明区别后再决定；不要重复添加 TOML 表，也不要用下载片段替换整份用户配置。
 
 ### 方式 A：编辑 TOML
 
@@ -69,7 +69,7 @@ uvx --version
 ```toml
 [mcp_servers.zotero]
 command = "uvx"
-args = ["zotero-fulltext==0.5.1"]
+args = ["zotero-fulltext==0.6.2"]
 
 [mcp_servers.zotero.env]
 ZOTERO_API_BASE_URL = "http://127.0.0.1:23119/api"
@@ -82,7 +82,7 @@ ZOTERO_LIBRARY_ID = "0"
 在本机终端确认 CLI 可用，备份原配置并核对不存在同名服务后执行：
 
 ```powershell
-codex mcp add zotero --env ZOTERO_API_BASE_URL=http://127.0.0.1:23119/api --env ZOTERO_LIBRARY_TYPE=user --env ZOTERO_LIBRARY_ID=0 -- uvx zotero-fulltext==0.5.1
+codex mcp add zotero --env ZOTERO_API_BASE_URL=http://127.0.0.1:23119/api --env ZOTERO_LIBRARY_TYPE=user --env ZOTERO_LIBRARY_ID=0 -- uvx zotero-fulltext==0.6.2
 codex mcp list
 ```
 
@@ -131,7 +131,7 @@ Codex 自动检测技能变化，未显示时重启。可按描述自动选择�
 - 注册了服务但没有工具：检查当前 Codex 主机和实际生效配置、服务开关、客户端重启、新对话与具体连接错误；按已有权限和管理策略处理。
 - 终端能找到 `uvx`、客户端不能：重新打开客户端更新 PATH；Windows PowerShell 可用 `(Get-Command uvx).Source` 查询位置，仅在自己的 `command` 中填写该绝对路径。TOML 可用正斜杠，或单引号字符串保留 Windows 反斜杠。
 - API 连接失败：确认 Zotero 正在运行且本地 API 已启用；未启用时可能返回 403。再检查 MCP 是否与 Zotero 在同一系统。
-- 全文不可读或不完整：未索引附件、扫描件、图表和超出索引范围的文字可能无法返回；工具也会截断与分页。没有读到不等于论文没有相关内容，段落编号不等于 PDF 页码。
+- 全文不可读或不完整：未索引附件、扫描件、图表和超出索引范围的文字可能无法返回；工具也会截断与分页。若 `partial_index` 为 `true`，请比较 `indexed_pages` 和 `total_pages`，并回到原 PDF 核对缺失部分。分页读取只能继续获取已索引的文字。没有读到不等于论文没有相关内容，段落编号不等于 PDF 页码。
 - 只安装技能：技能只能指导流程，不会替代 MCP 注册和运行。
 
 服务只读的是本地文献库；检索返回的元数据和所请求的正文会进入 Codex 对话，由所选模型处理。接入本地 Zotero 不表示返回内容始终只留在电脑上，请按自己的材料使用范围选择请求内容。
@@ -140,5 +140,5 @@ Codex 自动检测技能变化，未显示时重启。可按描述自动选择�
 
 - OpenAI 官方文档：[MCP](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)、[CLI 命令](https://learn.chatgpt.com/docs/developer-commands)、[技能](https://learn.chatgpt.com/docs/build-skills)。原 `developers.openai.com/codex/` 文档入口已重定向到 ChatGPT Learn。
 - MCP 服务：Ulrich Atz 的 [statzhero/zotero-fulltext](https://github.com/statzhero/zotero-fulltext)，[MIT 许可证](https://github.com/statzhero/zotero-fulltext/blob/main/LICENSE)。本包不内嵌上游源码。
-- 适配包版本：1.0.0；服务版本：0.5.1。独立教程配套文件，非 OpenAI、Zotero 或上游官方发布。
-- 核验日期：2026-10-15。已实际读取官方正文，核对 CLI 命令帮助、TOML 与技能格式、UTF-8 和 ZIP 完整性。未修改当前用户配置，也未完成本包自助安装和新会话调用的端到端实测；不能将这些文档检查当作连接成功。
+- 适配包版本：1.0.0；服务版本：0.6.2。独立教程配套文件，非 OpenAI、Zotero 或上游官方发布。
+- 2026-12-14 更新服务版本并核对五个只读工具。以下为 2026-10-15 的核验记录。已实际读取官方正文，核对 CLI 命令帮助、TOML 与技能格式、UTF-8 和 ZIP 完整性。未修改当前用户配置，也未完成本包自助安装和新会话调用的端到端实测；不能将这些文档检查当作连接成功。

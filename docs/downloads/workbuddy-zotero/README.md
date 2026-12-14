@@ -1,6 +1,6 @@
 # Zotero 本地检索 · WorkBuddy 公开适配包
 
-通过 `zotero-fulltext` MCP，把本机 Zotero 文献库连接到 WorkBuddy，浏览分类、检索文献、按引用键定位条目，并按请求读取索引全文。配置固定使用公开版本 `0.5.1`，要求 Python 3.11+。[上游项目](https://github.com/statzhero/zotero-fulltext)、[PyPI 版本页](https://pypi.org/project/zotero-fulltext/0.5.1/)
+通过 `zotero-fulltext` MCP，把本机 Zotero 文献库连接到 WorkBuddy，浏览分类、检索文献、按引用键定位条目，并按请求读取索引全文。配置固定使用公开版本 `0.6.2`，要求 Python 3.11+。[上游项目](https://github.com/statzhero/zotero-fulltext)、[PyPI 版本页](https://pypi.org/project/zotero-fulltext/0.6.2/)
 
 ## 包内文件
 
@@ -21,7 +21,7 @@
 安装包：https://blacklarry.github.io/zotero-ai-review-guide/downloads/workbuddy-zotero/zotero-workbuddy-kit.zip
 先检查 Zotero 是否运行、本地 API 是否开启，以及 uv/uvx 是否可用；缺少依赖时按教程准备。
 下载并解压接入包。按当前电脑的实际用户目录定位 WorkBuddy 配置与技能目录，不照搬其他电脑的路径。
-修改前备份已有 mcp.json，合并 zotero 配置并保留其他连接器；安装中文技能。已有同名配置或技能先核对，内容一致时复用，存在冲突时报告后再处理。
+检查接入包中的服务版本，确保使用 zotero-fulltext==0.6.2。修改前备份已有 mcp.json，合并 zotero 配置并保留其他连接器；安装中文技能。已有同名配置或技能先核对，内容一致时复用，存在冲突时报告后再处理。
 遇到首次“信任”、权限确认或需要我手动操作的步骤时，说明具体操作并等待我完成，再继续。不要替我点击信任或修改授权记录。
 最后在工具可用时调用 collections 验证连接；若需要重启或新建对话才能验证，明确说明。报告实际安装位置、修改内容和验证结果，不把配置已保存等同于连接成功。
 ```
@@ -61,7 +61,7 @@ winget install --id=astral-sh.uv -e
 ## 2. 添加 WorkBuddy 自定义 MCP
 
 1. 进入 WorkBuddy「专家·技能·连接器 → 连接器 → 自定义连接器」，添加 MCP 服务。入口以当前版本界面为准。[官方连接器说明](https://www.workbuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Connector)
-2. 打开本包 `mcp.json`。在配置编辑器中，将 `zotero` 对象合并到已有 `mcpServers` 中；保留已有服务。同名服务已存在时先核对配置，避免覆盖其他用途的连接器。
+2. 打开本包 `mcp.json`。在配置编辑器中，将 `zotero` 对象合并到已有 `mcpServers` 中；保留已有服务。同名服务已存在时先核对配置，避免覆盖其他用途的连接器。如果已通过 uvx 配置同一服务，先备份配置，再将 `args` 中的包名改为 `zotero-fulltext==0.6.2`，保留原有库设置。
 3. 保存后启用 `zotero`，按界面提示自行完成首次“信任”或授权确认。新建对话，并在该对话中启用连接器；未刷新时重新打开 WorkBuddy。
 4. 检查服务是否连接成功，是否发现下面五个工具。只安装技能不能代替 MCP 连接配置。
 
@@ -103,7 +103,7 @@ WorkBuddy 可能给工具名称添加前缀，以实际发现的名称为准。[
 
 ## 全文与数据处理范围
 
-全文来源是 Zotero 已建立的文本索引。未索引附件、扫描件、图表或超出索引范围的内容可能无法返回。工具输出有数量和长度限制，未读到的内容不能作为“论文没有讨论”的证据；段落序号不是 PDF 页码。
+全文来源是 Zotero 已建立的文本索引。若 `partial_index` 为 `true`，请比较 `indexed_pages` 和 `total_pages`，并回到原 PDF 核对缺失部分。分页读取只能继续获取已索引的文字。未索引附件、扫描件、图表或超出索引范围的内容可能无法返回。工具输出有数量和长度限制，未读到的内容不能作为“论文没有讨论”的证据；段落序号不是 PDF 页码。
 
 该 MCP 服务只读取文献库，不提供新增、修改或删除文献的工具。检索返回的元数据与所请求的正文会进入 WorkBuddy 对话，由所选模型处理；连接本机 Zotero 并不等于内容始终留在本机。请按自己的文献使用范围选择模型与阅读内容。[上游只读设计](https://github.com/statzhero/zotero-fulltext#design)、[WorkBuddy 技能数据处理说明](https://www.workbuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Skills-Market)
 
@@ -111,4 +111,4 @@ WorkBuddy 可能给工具名称添加前缀，以实际发现的名称为准。[
 
 - MCP 服务：Ulrich Atz 的 [statzhero/zotero-fulltext](https://github.com/statzhero/zotero-fulltext)，[MIT 许可证](https://github.com/statzhero/zotero-fulltext/blob/main/LICENSE)。本包通过 uvx 调用公开发布的服务，不内嵌其源码。
 - 配置与技能：独立的 WorkBuddy 本地检索适配，非 Zotero、WorkBuddy 或上游项目官方发布。
-- 公开包版本：1.0.0；MCP 版本：0.5.1。公开依赖与工具参数核验日期：2026-10-15。
+- 公开包版本：1.0.0；MCP 版本：0.6.2。2026-12-14 更新服务版本并核对五个只读工具。

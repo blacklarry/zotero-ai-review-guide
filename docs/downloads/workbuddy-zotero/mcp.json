@@ -3,7 +3,7 @@
     "zotero": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["zotero-fulltext==0.5.1"],
+      "args": ["zotero-fulltext==0.6.2"],
       "env": {
         "ZOTERO_API_BASE_URL": "http://127.0.0.1:23119/api",
         "ZOTERO_LIBRARY_TYPE": "user",
