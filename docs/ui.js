@@ -123,70 +123,69 @@
   window.addEventListener('resize', scheduleScrollUI);
 
   /* ---------- 4. 滑动指示器全家桶（顶栏 / 筛选栏 / 分段开关 / TOC） ---------- */
-  function updateNavIndicator() {
-    const nav = document.querySelector('.top-nav');
-    const indicator = nav?.querySelector('.top-nav-indicator');
-    if (!nav || !indicator) return;
-    const active = nav.querySelector('a.active');
-    if (!active || active.offsetWidth === 0) {
-      indicator.style.setProperty('--o', '0');
-      return;
+  // 选中底片先拉伸再回弹。筛选时整个工具栏会重建，保留上一次的位置。
+  const lensPositions = new WeakMap();
+  let savedFilterPos = null;
+
+  function moveLens(group, active, className, previous) {
+    if (!group) return null;
+    let lens = group.querySelector('.' + className);
+    if (!active?.offsetWidth) {
+      group.classList.remove('has-indicator');
+      if (lens) {
+        lens.style.opacity = '0';
+        lensPositions.delete(lens);
+      }
+      return null;
     }
-    indicator.style.setProperty('--x', `${active.offsetLeft}px`);
-    indicator.style.setProperty('--w', `${active.offsetWidth}px`);
-    indicator.style.setProperty('--o', '1');
+    if (!lens) {
+      lens = document.createElement('span');
+      lens.className = className;
+      lens.setAttribute('aria-hidden', 'true');
+      group.prepend(lens);
+    }
+    const from = lensPositions.get(lens) || previous;
+    const x = active.offsetLeft, y = active.offsetTop, w = active.offsetWidth, h = active.offsetHeight;
+    const to = { x, y, w, h };
+    group.classList.add('has-indicator');
+    if (from && (from.x !== x || from.y !== y || from.w !== w || from.h !== h)) {
+      lens.getAnimations?.().forEach(anim => anim.cancel());
+      if (!reducedMotion.matches && lens.animate && (Math.abs(x - from.x) > 4 || y !== from.y)) {
+        const dx = from.x - x + (from.w - w) / 2;
+        const dy = from.y - y + (from.h - h) / 2;
+        const stretch = Math.min(.28, Math.abs(dx) / w * .16);
+        lens.animate([
+          { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + from.w / w + ',' + from.h / h + ')', easing: 'ease-in' },
+          { transform: 'translate(' + dx * .53 + 'px,' + dy * .53 + 'px) scale(' + (1 + stretch) + ',.91)', offset: .32, easing: 'cubic-bezier(.15,.66,.28,1)' },
+          { transform: 'translateX(' + (-Math.sign(dx) * 2) + 'px) scale(.96,1.055)', offset: .7, easing: 'ease-out' },
+          { transform: 'none' }
+        ], { duration: 410 });
+      }
+    }
+    Object.assign(lens.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', opacity: '1' });
+    lensPositions.set(lens, to);
+    return to;
   }
 
-  let savedFilterPos = null;
+  function updateNavIndicator() {
+    const nav = document.querySelector('.top-nav');
+    moveLens(nav, nav?.querySelector('a.active'), 'top-nav-indicator');
+  }
 
   function syncFilterIndicator() {
     const group = document.querySelector('#app .prompt-filters');
     if (!group) return;
     const active = group.querySelector('.filter-btn.active');
-    if (!active || active.offsetWidth === 0) {
-      group.classList.remove('has-indicator');
-      return;
+    savedFilterPos = moveLens(group, active, 'filter-indicator', savedFilterPos);
+    if (active && group.scrollWidth > group.clientWidth) {
+      const offset = active.offsetLeft - (group.clientWidth - active.offsetWidth) / 2;
+      group.scrollLeft = Math.max(0, offset);
     }
-    let indicator = group.querySelector('.filter-indicator');
-    if (!indicator) {
-      indicator = document.createElement('span');
-      indicator.className = 'filter-indicator';
-      indicator.setAttribute('aria-hidden', 'true');
-      group.prepend(indicator);
-    }
-    group.classList.add('has-indicator');
-    if (savedFilterPos && !reducedMotion.matches) {
-      indicator.style.transition = 'none';
-      indicator.style.setProperty('--x', `${savedFilterPos.x}px`);
-      indicator.style.setProperty('--w', `${savedFilterPos.w}px`);
-      indicator.style.setProperty('--o', '1');
-      void indicator.offsetWidth;
-      indicator.style.transition = '';
-    }
-    savedFilterPos = { x: active.offsetLeft, w: active.offsetWidth };
-    indicator.style.setProperty('--x', `${active.offsetLeft}px`);
-    indicator.style.setProperty('--w', `${active.offsetWidth}px`);
-    indicator.style.setProperty('--o', '1');
   }
 
   function syncInstallTabIndicators() {
     document.querySelectorAll('#app .install-source-tabs').forEach(tabs => {
-      const active = tabs.querySelector('[aria-selected="true"]');
-      if (!active || active.offsetWidth === 0) {
-        tabs.classList.remove('has-indicator');
-        return;
-      }
-      let indicator = tabs.querySelector('.tab-indicator');
-      if (!indicator) {
-        indicator = document.createElement('span');
-        indicator.className = 'tab-indicator';
-        indicator.setAttribute('aria-hidden', 'true');
-        tabs.prepend(indicator);
-      }
-      tabs.classList.add('has-indicator');
-      indicator.style.setProperty('--x', `${active.offsetLeft}px`);
-      indicator.style.setProperty('--w', `${active.offsetWidth}px`);
-      indicator.style.setProperty('--o', '1');
+      moveLens(tabs, tabs.querySelector('[aria-selected="true"]'), 'tab-indicator');
     });
   }
 
@@ -264,37 +263,51 @@
     card.style.setProperty('--ry', '0deg');
   }
 
-  document.addEventListener('pointermove', event => {
-    if (reducedMotion.matches || event.pointerType !== 'mouse') return;
-    const card = event.target.closest('.entry-card, .resource-card');
-    if (hoveredCard && hoveredCard !== card) {
-      resetCardTilt(hoveredCard);
-      hoveredCard = null;
+  // 只在指针移动时更新高光，合并同一帧内的鼠标事件。
+  const glassControls = '.btn-primary, .btn-secondary, .copy-btn, .search-trigger, .icon-button, .entry-card-action, .back-top';
+  let pointerFrame = 0;
+  let pointer = null;
+
+  function paintPointer() {
+    pointerFrame = 0;
+    const { target, clientX, clientY } = pointer;
+    pointer = null;
+    const card = target.closest('.entry-card, .resource-card');
+    if (hoveredCard !== card) resetCardTilt(hoveredCard);
+    hoveredCard = card;
+    if (!target.isConnected || reducedMotion.matches) return;
+    const control = target.closest(glassControls);
+    if (control) {
+      const rect = control.getBoundingClientRect();
+      control.style.setProperty('--glint-x', (clientX - rect.left).toFixed(1) + 'px');
+      control.style.setProperty('--glint-y', (clientY - rect.top).toFixed(1) + 'px');
     }
     if (!card) return;
     const rect = card.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-    card.style.setProperty('--mx', `${x.toFixed(1)}px`);
-    card.style.setProperty('--my', `${y.toFixed(1)}px`);
-
-    if (card.matches(TILT_SELECTOR) && rect.width > 0 && rect.height > 0) {
-      hoveredCard = card;
-      const nx = (x / rect.width) - 0.5;
-      const ny = (y / rect.height) - 0.5;
-      const rx = (-ny * 3.2).toFixed(2);
-      const ry = (nx * 3.6).toFixed(2);
-      card.style.setProperty('--rx', `${rx}deg`);
-      card.style.setProperty('--ry', `${ry}deg`);
+    const x = clientX - rect.left, y = clientY - rect.top;
+    card.style.setProperty('--mx', x.toFixed(1) + 'px');
+    card.style.setProperty('--my', y.toFixed(1) + 'px');
+    if (card.matches(TILT_SELECTOR) && rect.width && rect.height) {
+      card.style.setProperty('--rx', ((.5 - y / rect.height) * 3.2).toFixed(2) + 'deg');
+      card.style.setProperty('--ry', ((x / rect.width - .5) * 3.6).toFixed(2) + 'deg');
     }
+  }
+
+  document.addEventListener('pointermove', event => {
+    if (reducedMotion.matches || event.pointerType !== 'mouse') return;
+    if (!hoveredCard && !pointerFrame && !event.target.closest(glassControls + ', .entry-card, .resource-card')) return;
+    pointer = event;
+    if (!pointerFrame) pointerFrame = requestAnimationFrame(paintPointer);
   }, { passive: true });
 
-  document.addEventListener('pointerleave', () => {
-    if (hoveredCard) {
-      resetCardTilt(hoveredCard);
-      hoveredCard = null;
-    }
-  });
+  function resetPointer() {
+    cancelAnimationFrame(pointerFrame);
+    pointerFrame = 0;
+    pointer = null;
+    resetCardTilt(hoveredCard);
+    hoveredCard = null;
+  }
+  document.addEventListener('pointerleave', resetPointer);
 
   /* ---------- 7. 截图点击灯箱放大预览 ---------- */
   const lightbox = document.createElement('dialog');
@@ -375,10 +388,7 @@
     }
     charAnimations.forEach(anim => anim.cancel());
     charAnimations = [];
-    if (hoveredCard) {
-      resetCardTilt(hoveredCard);
-      hoveredCard = null;
-    }
+    resetPointer();
   }
 
   function settleAllReveals() {
@@ -524,7 +534,12 @@
 
   reducedMotion.addEventListener('change', event => {
     syncMotionClass();
-    if (event.matches) settleAllReveals();
+    if (event.matches) {
+      settleAllReveals();
+      document.querySelectorAll('.top-nav-indicator, .tab-indicator, .filter-indicator').forEach(lens => {
+        lens.getAnimations?.().forEach(anim => anim.cancel());
+      });
+    }
   });
   window.addEventListener('beforeprint', settleAllReveals);
 
@@ -532,6 +547,11 @@
   const searchDialog = document.querySelector('#search-dialog');
   const searchInput = document.querySelector('#search-input');
   if (searchDialog && searchInput) {
+    searchDialog.querySelector('[data-clear-search]')?.addEventListener('click', () => {
+      searchInput.value = '';
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      searchInput.focus();
+    });
     searchDialog.addEventListener('keydown', event => {
       if (!searchDialog.open) return;
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
